@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>დროებითი კალკულატორი</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 700px; margin: 30px auto; padding: 20px; background: #f8f9fa; }
+        .section { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); margin-bottom: 25px; border: 1px solid #eee; }
+        h2 { margin-top: 0; color: #333; font-size: 1.2rem; border-left: 4px solid #007bff; padding-left: 10px; }
+        input { padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+        .row { display: flex; gap: 10px; flex-wrap: wrap; }
+        .row input { flex: 1; min-width: 120px; }
+        button { padding: 12px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; transition: 0.2s; }
+        .btn-save { background: #007bff; color: white; width: 100%; margin-top: 10px; }
+        .btn-save:hover { background: #0056b3; }
+        
+        .search-box { width: 100%; border: 2px solid #007bff; }
+        .result-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #fff; border: 1px solid #eee; margin-top: 8px; border-radius: 8px; }
+        .btn-plus { background: #28a745; color: white; font-size: 1.2rem; line-height: 1; padding: 5px 15px; }
+        
+        .selected-area { background: #fff3cd; border: 1px solid #ffeeba; margin-top: 20px; padding: 15px; border-radius: 10px; }
+        .total-box { font-size: 24px; font-weight: bold; color: #212529; text-align: right; margin-top: 15px; border-top: 2px solid #888; pt: 10px; }
+        .item-in-cart { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #ccc; }
+        .btn-del { color: #dc3545; background: none; padding: 0 5px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="section">
+    <h2>1. პროდუქტის ბაზაში დამატება (ინახება სამუდამოდ)</h2>
+    <div class="row">
+        <input type="text" id="newName" placeholder="დასახელება">
+        <input type="text" id="newCode" placeholder="კოდი">
+        <input type="number" id="newPrice" placeholder="ფასი">
+    </div>
+    <button class="btn-save" onclick="saveToLibrary()">ბაზაში დამატება</button>
+</div>
+
+<div class="section">
+    <h2>2. ძებნა და დაჯამება (გაქრება გადატვირთვისას)</h2>
+    <input type="text" id="searchQuery" class="search-box" placeholder="ჩაწერეთ სახელი ან კოდი..." oninput="searchProduct()">
+    
+    <div id="searchResults"></div>
+
+    <div id="calcArea" style="display:none;" class="selected-area">
+        <h3 style="margin-top:0; font-size: 1rem;">მიმდინარე სია:</h3>
+        <div id="selectedItems"></div>
+        <div class="total-box" id="totalDisplay">ჯამი: 0.00 ₾</div>
+        <button onclick="location.reload()" style="background:#6c757d; color:white; font-size: 0.8rem; margin-top:10px;">სიის გასუფთავება (გადატვირთვა)</button>
+    </div>
+</div>
+
+<script>
+    // ბაზა იტვირთება LocalStorage-დან
+    let library = JSON.parse(localStorage.getItem('my_permanent_library')) || [];
+    
+    // ეს მასივი არის ცარიელი ყოველი ჩართვისას (არ ინახება LocalStorage-ში)
+    let sessionCart = [];
+
+    function saveToLibrary() {
+        const name = document.getElementById('newName').value;
+        const code = document.getElementById('newCode').value;
+        const price = document.getElementById('newPrice').value;
+
+        if(name && code && price) {
+            library.push({ name, code, price: parseFloat(price) });
+            localStorage.setItem('my_permanent_library', JSON.stringify(library));
+            alert('შენახულია ბაზაში!');
+            document.getElementById('newName').value = '';
+            document.getElementById('newCode').value = '';
+            document.getElementById('newPrice').value = '';
+        }
+    }
+
+    function searchProduct() {
+        const query = document.getElementById('searchQuery').value.toLowerCase();
+        const resultsDiv = document.getElementById('searchResults');
+        resultsDiv.innerHTML = '';
+
+        if(query.length < 1) return;
+
+        const filtered = library.filter(p => 
+            p.name.toLowerCase().includes(query) || p.code.toLowerCase().includes(query)
+        );
+
+        filtered.forEach(p => {
+            const div = document.createElement('div');
+            div.className = 'result-item';
+            div.innerHTML = `
+                <span><strong>${p.name}</strong> - ${p.price} ₾</span>
+                <button class="btn-plus" onclick="addToCart('${p.name}', ${p.price})">+</button>
+            `;
+            resultsDiv.appendChild(div);
+        });
+    }
+
+    function addToCart(name, price) {
+        document.getElementById('calcArea').style.display = 'block';
+        sessionCart.push({ name, price });
+        renderCart();
+    }
+
+    function removeFromCart(index) {
+        sessionCart.splice(index, 1);
+        if(sessionCart.length === 0) document.getElementById('calcArea').style.display = 'none';
+        renderCart();
+    }
+
+    function renderCart() {
+        const container = document.getElementById('selectedItems');
+        const totalDisplay = document.getElementById('totalDisplay');
+        container.innerHTML = '';
+        let total = 0;
+
+        sessionCart.forEach((item, index) => {
+            total += item.price;
+            const div = document.createElement('div');
+            div.className = 'item-in-cart';
+            div.innerHTML = `
+                <span>${item.name} (${item.price} ₾)</span>
+                <button class="btn-del" onclick="removeFromCart(${index})">ამოშლა</button>
+            `;
+            container.appendChild(div);
+        });
+
+        totalDisplay.innerText = `ჯამი: ${total.toFixed(2)} ₾`;
+    }
+</script>
+
+</body>
+</html>
